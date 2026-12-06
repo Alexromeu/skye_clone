@@ -2,20 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { ANNOUNCEMENT, CONSULT_URL, NAV, img } from '../site.js';
 
-function CartIcon() {
-  return (
-    <Link to="/cart" className="header-cart" aria-label="Cart, 0 items">
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-        <path
-          fill="currentColor"
-          d="M7 6V5a5 5 0 0 1 10 0v1h3l-1 16H5L4 6h3Zm2 0h6V5a3 3 0 0 0-6 0v1Z"
-        />
-      </svg>
-      <span className="header-cart-count">0</span>
-    </Link>
-  );
-}
-
 function DesktopNav() {
   return (
     <nav className="header-nav" aria-label="Main">
@@ -125,7 +111,6 @@ export default function Header() {
             <img className="logo-light" src={img('22b5b458-Asset-61.png')} alt="" aria-hidden="true" />
           </Link>
           <div className="header-actions">
-            <CartIcon />
             <a className="btn btn-header" href={CONSULT_URL} target="_blank" rel="noreferrer">
               Request a Consultation
             </a>

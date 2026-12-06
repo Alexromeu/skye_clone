@@ -67,7 +67,6 @@ export const SEO = {
     title: 'Terms and Conditions | Planted Abroad',
     description: 'The terms that apply to using the Planted Abroad website.',
   },
-  '/cart': { ...DEFAULT, title: 'Cart | Planted Abroad', noindex: true },
 };
 
 // Old Squarespace slugs that show the same page as another URL.

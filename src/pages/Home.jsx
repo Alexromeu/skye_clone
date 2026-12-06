@@ -1,7 +1,8 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { Accordion, Button, Eyebrow, Reveal, Section, useScrollProgress } from '../components/ui.jsx';
+import { Accordion, Button, Eyebrow, Reveal, Section, useInView, useScrollProgress } from '../components/ui.jsx';
 import { CONSULT_URL, img } from '../site.js';
+import Scribble from '../components/Scribble.jsx';
 
 const SPECIALTIES = [
   { title: 'Couples Therapy', to: '/services', image: '1fb877f7-pexels-shkrabaanthony-7579107.jpg' },
@@ -61,6 +62,72 @@ const FOCUS = [
   { title: 'Life Transitions', body: GRIEF_TEXT },
 ];
 
+/* Portrait of Skye with the gold flower and glitter trail behind her. The two
+   back pieces fly in from opposite sides and settle behind the portrait as it
+   is revealed (positions taken from the live site's fluid-engine grid). */
+const PARALLAX = 75; // px each way: 150px of travel in total
+
+function FineArt() {
+  const ref = useRef(null);
+  const portrait = useRef(null);
+  const together = useInView(ref, { threshold: 0.3 });
+
+  // Parallax: the portrait drifts ±PARALLAX px against the scroll while
+  // it is on screen (0 when the composition is centred in the viewport). The
+  // value eases toward its target each frame so the motion glides.
+  useEffect(() => {
+    const box = ref.current;
+    const pic = portrait.current;
+    if (!box || !pic) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let frame = 0;
+    let current = 0;
+    const target = () => {
+      const r = box.getBoundingClientRect();
+      const vh = window.innerHeight;
+      // -1 .. 1 across the half viewport either side of centre.
+      const t = Math.max(-1, Math.min(1, (vh / 2 - (r.top + r.height / 2)) / (vh / 2)));
+      return t * PARALLAX; // moves against the scroll: lags behind the page
+    };
+    const tick = () => {
+      frame = 0;
+      if (reduce.matches) {
+        pic.style.removeProperty('--parallax');
+        return;
+      }
+      const goal = target();
+      current += (goal - current) * 0.12;
+      if (Math.abs(goal - current) < 0.1) current = goal;
+      pic.style.setProperty('--parallax', `${current.toFixed(2)}px`);
+      if (current !== goal) frame = requestAnimationFrame(tick);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(tick);
+    };
+    current = target();
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, []);
+  return (
+    <div ref={ref} className={`fine-art ${together ? 'is-together' : ''}`}>
+      <img className="fine-flower" src={img('9f06e49e-IMG_0330.png')} alt="" aria-hidden="true" />
+      <img className="fine-glitter" src={img('3e0d7679-Untitled-design-46.png')} alt="" aria-hidden="true" />
+      <img
+        ref={portrait}
+        className="fine-portrait"
+        src={img('1b7595ec-03a3eb31-a206-45c3-b338-15304bf46476.png')}
+        alt="Skye Glover, LPC, licensed professional counselor and founder of Planted Abroad specializing in grief, loss, couples counseling, and life transitions."
+      />
+    </div>
+  );
+}
+
 function Barrier() {
   const ref = useRef(null);
   useScrollProgress(ref, '.barrier-item');
@@ -78,13 +145,32 @@ function Barrier() {
   );
 }
 
+/* The live site's scrolling banner: two marks, alternating, drifting left.
+   Rendered twice so the -50% loop is seamless. */
+const BANNER_MARKS = ['1c0905c3-IMG_0330.png', '7093cb16-IMG_0336.png'];
+const BANNER_ITEMS = Array.from({ length: 24 }, (_, i) => BANNER_MARKS[i % 2]);
+
+function LogoBanner() {
+  return (
+    <section className="logo-banner theme-bright-inverse" aria-hidden="true">
+      <div className="logo-banner-track">
+        {[...BANNER_ITEMS, ...BANNER_ITEMS].map((file, i) => (
+          <div className="logo-banner-item" key={i}>
+            <img src={img(file)} alt="" loading="lazy" />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export default function Home() {
   return (
     <>
       {/* Hero */}
       <section className="hero">
         <div className="hero-media" aria-hidden="true">
-          <img src="/hero.jpeg" alt="" />
+          <img src="/sky_back.png" alt="" />
         </div>
         <div className="hero-veil" aria-hidden="true" />
         <div className="hero-inner container">
@@ -108,32 +194,40 @@ export default function Home() {
       </section>
 
       {/* For the people who look fine */}
-      <Section theme="white">
-        <div className="container grid-2 align-start">
-          <Reveal variant="left">
-            <h2>For the people who look fine on the outside</h2>
-          </Reveal>
-          <Reveal delay={0.12}>
-            <p className="large">
-              You’re still going to work, answering texts, taking care of everyone else, and doing
-              what needs to be done.
-            </p>
-            <p>
-              But your relationship is strained, grief keeps showing up in unexpected ways, or life
-              has changed so much you barely recognize this version of yourself.
-            </p>
-            <p>
-              You don’t need more fluff, vague advice, or a space where you feel like you have to
-              perform being okay.
-            </p>
-            <p>
-              You need honest support, practical tools, and a therapist who can help you make sense
-              of what this season is asking of you.
-            </p>
-            <p>
-              <em>This is an affirming therapy space where all identities are welcome.</em>
-            </p>
-          </Reveal>
+      <Section theme="white" className="fine">
+        <div className="container grid-2">
+          <div className="fine-copy scribble-host">
+            <Reveal variant="left">
+              <h2>For the people who look fine on the outside</h2>
+            </Reveal>
+            <Reveal delay={0.12}>
+              <p className="large">
+                You’re <Scribble shape="curve" front>still going to work</Scribble>, answering texts,
+                taking care of everyone else, and doing what needs to be done.
+              </p>
+              <p className="large">
+                But your relationship is strained, grief keeps showing up in unexpected ways, or life
+                has changed so much you{' '}
+                <Scribble shape="circle" thickness={0.08}>barely recognize this version of yourself.</Scribble>
+              </p>
+              <p className="large">
+                <Scribble shape="underline" thickness={0.15}>You don’t need more fluff</Scribble>, vague
+                advice, or a space where you feel like you have to perform being okay.
+              </p>
+              <p className="large">
+                You need honest support, practical tools, and a{' '}
+                <Scribble shape="circle" thickness={0.08}>therapist</Scribble> who can help you make
+                sense of what this season is asking of you.
+              </p>
+              <p className="large">
+                <em>
+                  This is an <Scribble shape="curve" front>affirming</Scribble> therapy space where all
+                  identities are welcome.
+                </em>
+              </p>
+            </Reveal>
+          </div>
+          <FineArt />
         </div>
       </Section>
 
@@ -162,16 +256,22 @@ export default function Home() {
         </div>
       </Section>
 
+      {/* Logo banner (live site: scrolling flower + branch marks) */}
+      <LogoBanner />
+
       {/* Meet Skye */}
-      <Section
-        theme="white-bold"
-        className="meet-section"
-        bg="/back_portrait.jpeg"
-        overlay={0.78}
-        bgPosition="50% 30%"
-      >
-        <div className="container meet">
-          <Reveal className="meet-copy">
+      <Section theme="white-bold" className="meet-section">
+        <div className="container grid-2 meet">
+          <Reveal variant="left" className="meet-photo">
+            <img
+              className="arch"
+              src={img('cc35dea5-04a54796-7164-47c5-8639-afbd84f59ec6.png')}
+              alt="Skye, seated in a green chair"
+              loading="lazy"
+              style={{ width: '100%', maxWidth: 360, background: 'var(--cream)' }}
+            />
+          </Reveal>
+          <Reveal className="meet-copy" delay={0.12}>
             <Eyebrow>About</Eyebrow>
             <h2>Meet Skye</h2>
             <h4>The human behind the therapy</h4>
@@ -197,17 +297,8 @@ export default function Home() {
 
       {/* Focus areas */}
       <Section theme="white" className="focus">
-        <div className="container grid-sidebar">
-          <Reveal variant="left">
-            <img
-              className="arch"
-              src={img('cc35dea5-04a54796-7164-47c5-8639-afbd84f59ec6.png')}
-              alt="Skye, seated in a green chair"
-              loading="lazy"
-              style={{ width: '100%', maxWidth: 360, background: 'var(--cream)' }}
-            />
-          </Reveal>
-          <Reveal delay={0.12}>
+        <div className="container narrow">
+          <Reveal>
             <Accordion items={FOCUS} />
           </Reveal>
         </div>

@@ -36,6 +36,9 @@ stylesheet (`src/styles/global.css`). No CSS framework, no state library.
   - `Reveal` — fade-in on scroll (the original's global "fade" animation).
   - `Deco` — absolutely positioned decorative image (`.deco`); parent needs positioning (`.rel`).
   - `Accordion` — FAQ accordions.
+- `src/components/Scribble.jsx` — hand-drawn underline / curve / circle that draws itself around a
+  phrase when it scrolls into view (rebuild of Squarespace's text "highlight" plugin). Wrapped phrases
+  get one mark per line. The text column needs `className="scribble-host"`.
 - `src/pages/*.jsx` — one file per page.
 - `src/components/SimplePracticeWidget.jsx` — see below.
 - `reference/simplepractice-widget.js` — de-minified copy of SimplePractice's original
@@ -53,12 +56,12 @@ URLs must stay identical to the live site so existing links/SEO keep working. So
 | `/new-page-1` | Grief + Loss |
 | `/expats` | Expats |
 | `/course`, `/resources` | FAQs |
-| `/specialties`, `/getstarted`, `/about`, `/cart` | as named |
+| `/specialties`, `/getstarted`, `/about` | as named |
 | `/usclients` | US clients page — exists on the live site but is **not in the nav** (intentional) |
 | `/privacy-policy`, `/terms-and-conditions` | Legal pages (new, not on the live site; drafts pending attorney review) |
 | `*` | NotFound (copy of the live 404 page) |
 
-Not rebuilt on purpose: `/store` (empty), `/coming-soon` (old pre-launch page), `/colors` (template page).
+Not rebuilt on purpose: `/store` (empty), `/cart` (header cart icon removed; falls through to NotFound), `/coming-soon` (old pre-launch page), `/colors` (template page).
 
 ## Images
 
@@ -113,5 +116,5 @@ download it with `?format=1500w`.
   canonical URL). `src/components/Seo.jsx` applies them on each route change. Add an entry for any new page.
 - `index.html` has the home page's tags (fallback for crawlers without JS) and the JSON-LD
   (practice + Skye Glover, LPC, Dallas TX).
-- `public/sitemap.xml` lists canonical URLs only (not aliases, `/cart`, or `/usclients`); update it and its
+- `public/sitemap.xml` lists canonical URLs only (not aliases or `/usclients`); update it and its
   `lastmod` when pages are added. `public/robots.txt` points to it. `public/og-image.jpg` is the share image.

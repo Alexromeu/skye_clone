@@ -36,29 +36,38 @@ export function Button({ to, children, variant = 'primary', className = '' }) {
   );
 }
 
-/** Fades content in when it scrolls into view (the site's "fade" global animation). */
-export function Reveal({ as: Tag = 'div', delay = 0, variant = 'up', className = '', style, children, ...rest }) {
-  const ref = useRef(null);
-  const [shown, setShown] = useState(false);
+/**
+ * True once `ref`'s element has scrolled into view (then stays true).
+ * Falls back to true where IntersectionObserver is missing.
+ */
+export function useInView(ref, { threshold = 0.12, rootMargin = '0px 0px -6% 0px' } = {}) {
+  const [inView, setInView] = useState(false);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     if (!('IntersectionObserver' in window)) {
-      setShown(true);
+      setInView(true);
       return;
     }
     const io = new IntersectionObserver(
       ([e]) => {
         if (e.isIntersecting) {
-          setShown(true);
+          setInView(true);
           io.disconnect();
         }
       },
-      { threshold: 0.12, rootMargin: '0px 0px -6% 0px' }
+      { threshold, rootMargin }
     );
     io.observe(el);
     return () => io.disconnect();
-  }, []);
+  }, [ref, threshold, rootMargin]);
+  return inView;
+}
+
+/** Fades content in when it scrolls into view (the site's "fade" global animation). */
+export function Reveal({ as: Tag = 'div', delay = 0, variant = 'up', className = '', style, children, ...rest }) {
+  const ref = useRef(null);
+  const shown = useInView(ref);
   return (
     <Tag
       ref={ref}
