@@ -443,7 +443,7 @@ li {
   .reveal .rounded,
   .reveal .arch,
   .reveal .circle { opacity: 1; transform: none; transition: none; }
-  .page, .route-line, .hero-media video, .hero-anim, .scroll-cue span { animation: none !important; }
+  .page, .route-line, .hero-stage-pin canvas, .hero-anim, .scroll-cue span { animation: none !important; }
   .route-line { display: none; }
   html { scroll-behavior: auto; }
 }
@@ -914,28 +914,41 @@ li {
 /* ------------------------------------------------------------------
    Home: hero
 ------------------------------------------------------------------- */
+/* .hero-stage wraps the hero and the "look fine" section; the video sits
+   behind both, pinned to the viewport while the stage scrolls past. */
+.hero-stage {
+  position: relative;
+  background: hsl(25, 28%, 22%);
+}
+.hero-stage-media {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.hero-stage-pin {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
+  overflow: clip;
+}
 .hero {
   position: relative;
   min-height: min(calc(100svh - var(--header-h) - 40px), 920px);
   display: flex;
   align-items: center;
   color: #fff;
-  background: hsl(25, 28%, 22%);
   overflow: hidden;
   overflow: clip;
 }
-.hero-media {
-  position: absolute;
-  inset: 0;
-}
-.hero-media video {
+.hero-stage-pin canvas {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  /* anchor to the bottom so the lamp base and sofa stay in view;
-     wide screens crop the wall and picture frame instead */
-  object-position: 50% 100%;
+  /* first frame shows instantly while the frame sequence loads; the canvas
+     draws "cover" anchored to the bottom (lamp base and sofa), like this */
+  background: url('/hero-poster.jpg') 50% 100% / cover no-repeat;
   pointer-events: none;
   transform-origin: 50% 100%;
   animation: heroZoom 14s var(--ease) both;
@@ -1013,7 +1026,7 @@ li {
 }
 @media (max-width: 700px) {
   .hero-veil { background: linear-gradient(180deg, hsla(22, 32%, 13%, 0.62), hsla(22, 32%, 13%, 0.45)); }
-  .hero-media video { object-position: 45% 100%; }
+  .hero-stage-pin canvas { background-position: 45% 100%; }
   .hero { min-height: min(calc(92svh - var(--header-h)), 760px); }
   .scroll-cue { display: none; }
 }
@@ -1404,6 +1417,23 @@ body.spwidget--scroll-locked {
    glitter and flower sit behind it at waist height).
 ------------------------------------------------------------------ */
 .fine { overflow-x: clip; }
+/* "Look fine" over the stage video: transparent section with a veil that
+   continues the hero's (identical at the seam) and deepens further down so
+   the copy stays readable. */
+.fine-over-video {
+  --bg: transparent;
+  --heading: #fff;
+  background:
+    linear-gradient(90deg, hsla(22, 32%, 14%, 0.72) 0%, hsla(22, 32%, 16%, 0.45) 40%, hsla(28, 40%, 20%, 0.05) 70%, transparent 100%),
+    linear-gradient(180deg, transparent 0, hsla(22, 32%, 12%, 0.4) 260px);
+}
+.fine-over-video .large { color: hsla(0, 0%, 100%, 0.92); }
+.fine-over-video .scribble { --scribble: var(--gold-light); }
+@media (max-width: 700px) {
+  .fine-over-video {
+    background: linear-gradient(180deg, hsla(22, 32%, 13%, 0.45), hsla(22, 32%, 13%, 0.66) 260px);
+  }
+}
 .fine .grid-2 { align-items: center; }
 .fine-copy h2 { margin-bottom: 1.5rem; }
 .fine-art {

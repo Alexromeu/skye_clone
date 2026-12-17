@@ -164,80 +164,155 @@ function LogoBanner() {
   );
 }
 
-/* Hero background video scrubbed by scroll: frame = how far the hero has
-   scrolled out of view (top of page = first frame, hero fully gone = last).
-   hero-scroll.mp4 is an all-keyframe re-encode of gemini_generated_video.mp4
-   so seeking to any frame is instant; the raw export has one keyframe. */
-function HeroVideo() {
+/* Background "video" shared by the hero and the "look fine" section, scrubbed
+   by scroll: first frame at the top of the page, last frame when the bottom
+   of the stage (end of the "look fine" text) reaches the bottom of the
+   viewport. It is pinned (sticky) so it stays on screen the whole way.
+
+   Seeking a <video> on every scroll step stutters, so the clip
+   (gemini_generated_video.mp4) is pre-split into WebP frames in
+   /hero-frames/ and drawn on a canvas. The playhead eases toward the scroll
+   position and neighbouring frames are cross-faded, so motion is continuous
+   even between the clip's 24fps frames. Regenerate the frames with:
+   ffmpeg -i public/gemini_generated_video.mp4 -an -c:v libwebp -quality 70 \
+     -compression_level 6 public/hero-frames/%03d.webp
+   and update FRAME_COUNT. */
+const FRAME_COUNT = 240;
+const frameSrc = (i) => `/hero-frames/${String(i + 1).padStart(3, '0')}.webp`;
+// Higher = follows the scroll more tightly; lower = more glide.
+const EASE_PER_SECOND = 7;
+
+function StageVideo() {
   const ref = useRef(null);
 
   useEffect(() => {
-    const video = ref.current;
-    const hero = video?.closest('.hero');
-    if (!video || !hero) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const canvas = ref.current;
+    const stage = canvas?.closest('.hero-stage');
+    if (!canvas || !stage) return;
+    const ctx = canvas.getContext('2d');
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const narrow = window.matchMedia('(max-width: 700px)');
 
-    let target = 0;
-    let current = 0;
-    let frame = 0;
+    const frames = new Array(FRAME_COUNT);
+    const loaded = new Array(FRAME_COUNT).fill(false);
+    let target = 0; // frame index (fractional) the scroll asks for
+    let current = 0; // frame index currently drawn
+    let drawn = -1;
+    let raf = 0;
+    let last = 0;
+    let cancelled = false;
 
-    const readTarget = () => {
-      // 0 at the very top of the page (the hero sits below the announcement
-      // bar + header, so don't wait for it to reach the viewport top);
-      // 1 once the hero's bottom edge has scrolled out of view.
-      const { top, height } = hero.getBoundingClientRect();
-      const end = top + window.scrollY + height;
-      const p = Math.min(1, Math.max(0, window.scrollY / end));
-      target = p * (video.duration || 0);
+    const nearestLoaded = (i) => {
+      for (let d = 0; d < FRAME_COUNT; d++) {
+        if (loaded[i - d]) return i - d;
+        if (loaded[i + d]) return i + d;
+      }
+      return -1;
     };
 
-    // ease toward the scroll position so wheel steps don't look choppy
-    const tick = () => {
-      frame = 0;
-      if (!video.duration) return;
-      current += (target - current) * 0.2;
-      if (Math.abs(target - current) < 0.01) current = target;
-      if (!video.seeking && Math.abs(video.currentTime - current) > 1 / 48) {
-        video.currentTime = Math.min(current, video.duration - 0.05);
+    // "object-fit: cover", anchored to the bottom (lamp base and sofa)
+    const drawImage = (img) => {
+      const cw = canvas.width;
+      const ch = canvas.height;
+      const scale = Math.max(cw / img.naturalWidth, ch / img.naturalHeight);
+      const w = img.naturalWidth * scale;
+      const h = img.naturalHeight * scale;
+      const x = (cw - w) * (narrow.matches ? 0.45 : 0.5);
+      ctx.drawImage(img, x, ch - h, w, h);
+    };
+
+    const draw = (force = false) => {
+      if (!force && Math.abs(current - drawn) < 0.002) return;
+      const base = Math.floor(current);
+      const frac = current - base;
+      const a = loaded[base] ? base : nearestLoaded(base);
+      if (a < 0) return;
+      ctx.globalAlpha = 1;
+      drawImage(frames[a]);
+      const b = base + 1;
+      if (a === base && frac > 0.01 && b < FRAME_COUNT && loaded[b]) {
+        ctx.globalAlpha = frac;
+        drawImage(frames[b]);
       }
-      if (current !== target) frame = requestAnimationFrame(tick);
+      drawn = current;
+    };
+
+    const tick = (now) => {
+      const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
+      last = now;
+      current += (target - current) * (1 - Math.exp(-EASE_PER_SECOND * dt));
+      if (Math.abs(target - current) < 0.003) current = target;
+      draw();
+      if (current !== target) raf = requestAnimationFrame(tick);
+      else { raf = 0; last = 0; }
     };
 
     const onScroll = () => {
-      readTarget();
-      if (!frame) frame = requestAnimationFrame(tick);
+      if (reduce) return;
+      const { top, height } = stage.getBoundingClientRect();
+      const end = top + window.scrollY + height - window.innerHeight;
+      const p = end > 0 ? Math.min(1, Math.max(0, window.scrollY / end)) : 1;
+      target = p * (FRAME_COUNT - 1);
+      if (!raf) raf = requestAnimationFrame(tick);
     };
 
-    const onReady = () => {
-      // iOS Safari won't render seeks until the video has been played once
-      video.play().then(() => video.pause()).catch(() => {});
-      onScroll();
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(canvas.clientWidth * dpr);
+      canvas.height = Math.round(canvas.clientHeight * dpr);
+      ctx.imageSmoothingQuality = 'high';
+      draw(true);
     };
 
-    if (video.readyState >= 1) onReady();
-    else video.addEventListener('loadedmetadata', onReady, { once: true });
+    // Load coarse-to-fine (every 16th frame, then 8th, 4th...) so any scroll
+    // position has a nearby frame early; a few requests at a time.
+    const order = [];
+    const seen = new Set();
+    for (let step = 16; step >= 1; step /= 2) {
+      for (let i = 0; i < FRAME_COUNT; i += step) {
+        if (!seen.has(i)) { seen.add(i); order.push(i); }
+      }
+    }
+    if (!seen.has(FRAME_COUNT - 1)) order.push(FRAME_COUNT - 1);
+    const queue = reduce ? [0] : order;
+    const loadNext = () => {
+      if (cancelled) return;
+      const i = queue.shift();
+      if (i === undefined) return;
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => {
+        if (cancelled) return;
+        frames[i] = img;
+        loaded[i] = true;
+        if (Math.abs(i - current) < 2 || drawn < 0) draw(true);
+        loadNext();
+      };
+      img.onerror = loadNext;
+      img.src = frameSrc(i);
+    };
+    for (let k = 0; k < 6; k++) loadNext();
+
+    const ro = new ResizeObserver(resize);
+    ro.observe(canvas);
+    onScroll();
+    current = target;
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll);
     return () => {
-      cancelAnimationFrame(frame);
-      video.removeEventListener('loadedmetadata', onReady);
+      cancelled = true;
+      cancelAnimationFrame(raf);
+      ro.disconnect();
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
     };
   }, []);
 
   return (
-    <div className="hero-media" aria-hidden="true">
-      <video
-        ref={ref}
-        src="/hero-scroll.mp4"
-        poster="/hero-poster.jpg"
-        muted
-        playsInline
-        preload="auto"
-        disablePictureInPicture
-        tabIndex={-1}
-      />
+    <div className="hero-stage-media" aria-hidden="true">
+      <div className="hero-stage-pin">
+        <canvas ref={ref} />
+      </div>
     </div>
   );
 }
@@ -245,9 +320,10 @@ function HeroVideo() {
 export default function Home() {
   return (
     <>
-      {/* Hero */}
+      {/* Hero + "look fine" share one scroll-scrubbed background video */}
+      <div className="hero-stage">
+      <StageVideo />
       <section className="hero">
-        <HeroVideo />
         <div className="hero-veil" aria-hidden="true" />
         <div className="hero-inner container">
           <div className="hero-copy">
@@ -270,7 +346,7 @@ export default function Home() {
       </section>
 
       {/* For the people who look fine */}
-      <Section theme="white" className="fine">
+      <Section theme="dark" className="fine fine-over-video">
         <div className="container grid-2">
           <div className="fine-copy scribble-host">
             <Reveal variant="left">
@@ -306,6 +382,7 @@ export default function Home() {
           <FineArt />
         </div>
       </Section>
+      </div>
 
       {/* Barrier statement: seal, envelope, stars */}
       <Barrier />
