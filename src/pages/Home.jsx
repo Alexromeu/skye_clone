@@ -182,8 +182,12 @@ function HeroVideo() {
     let frame = 0;
 
     const readTarget = () => {
+      // 0 at the very top of the page (the hero sits below the announcement
+      // bar + header, so don't wait for it to reach the viewport top);
+      // 1 once the hero's bottom edge has scrolled out of view.
       const { top, height } = hero.getBoundingClientRect();
-      const p = Math.min(1, Math.max(0, -top / height));
+      const end = top + window.scrollY + height;
+      const p = Math.min(1, Math.max(0, window.scrollY / end));
       target = p * (video.duration || 0);
     };
 
