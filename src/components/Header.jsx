@@ -85,6 +85,8 @@ export default function Header() {
   const location = useLocation();
 
   const [scrolled, setScrolled] = useState(false);
+  // Hide while scrolling down, show again as soon as the user scrolls up.
+  const [hidden, setHidden] = useState(false);
 
   useEffect(() => setOpen(false), [location.pathname]);
   useEffect(() => {
@@ -92,18 +94,33 @@ export default function Header() {
     document.body.classList.toggle('menu-open', open);
   }, [open]);
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 12);
+    let lastY = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      setScrolled(y > 12);
+      const delta = y - lastY;
+      if (y < 120) setHidden(false); // always visible near the top
+      else if (delta > 6) setHidden(true); // small threshold avoids flicker
+      else if (delta < -6) setHidden(false);
+      if (Math.abs(delta) > 6 || y < 120) lastY = y;
+    };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
+  // a route change scrolls to the top/hash: start with the header shown
+  useEffect(() => setHidden(false), [location.pathname]);
+
+  const cls = ['header', scrolled && 'is-scrolled', hidden && !open && 'is-hidden', open && 'is-menu-open']
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <>
       <div className="announcement-bar">
         <p>{ANNOUNCEMENT}</p>
       </div>
-      <header className={`header ${scrolled ? 'is-scrolled' : ''} ${open ? 'is-menu-open' : ''}`}>
+      <header className={cls}>
         <div className="header-inner">
           <DesktopNav />
           <Link to="/" className="header-logo" aria-label="Planted Abroad home">
