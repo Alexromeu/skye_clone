@@ -184,8 +184,11 @@ const frameSrc = (i) => `/hero-frames/${String(i + 1).padStart(3, '0')}.webp`;
 const EASE_PER_SECOND = 7;
 // Parallel frame downloads.
 const CONCURRENCY = 12;
-// The loading screen waits for every frame, but never longer than this.
-const LOADER_MAX_MS = 6000;
+// The loading screen waits for the first second of the clip (frames 1-24,
+// loaded first); the rest keep loading in the background. Never longer than
+// LOADER_MAX_MS, e.g. on a very slow connection.
+const LOADER_FRAMES = 24;
+const LOADER_MAX_MS = 3000;
 // ...and once shown, stays at least this long so it doesn't just flash.
 const LOADER_MIN_MS = 450;
 
@@ -198,20 +201,22 @@ const frameCache = {
   images: new Array(FRAME_COUNT),
   loaded: new Array(FRAME_COUNT).fill(false),
   count: 0,
+  firstCount: 0, // settled frames among the first LOADER_FRAMES
   started: false,
   listeners: new Set(),
 };
-const framesNeeded = () => (prefersReducedMotion() ? 1 : FRAME_COUNT);
-const framesReady = () =>
-  prefersReducedMotion() ? frameCache.loaded[0] : frameCache.count === FRAME_COUNT;
+const framesNeeded = () => (prefersReducedMotion() ? 1 : LOADER_FRAMES);
+const framesReady = () => frameCache.firstCount >= framesNeeded();
 
 function loadFrames() {
   if (frameCache.started) return;
   frameCache.started = true;
-  // Coarse-to-fine (every 16th frame, then 8th, 4th...) so any scroll
+  // First the opening second (what the loading screen waits for), then the
+  // rest coarse-to-fine (every 16th frame, then 8th, 4th...) so any scroll
   // position has a nearby frame early. Reduced motion only needs frame 0.
   const queue = [];
   const seen = new Set();
+  for (let i = 0; i < LOADER_FRAMES; i++) { seen.add(i); queue.push(i); }
   for (let step = 16; step >= 1; step /= 2) {
     for (let i = 0; i < FRAME_COUNT; i += step) {
       if (!seen.has(i)) { seen.add(i); queue.push(i); }
@@ -224,6 +229,7 @@ function loadFrames() {
       frameCache.loaded[i] = true;
     }
     frameCache.count++;
+    if (i < LOADER_FRAMES) frameCache.firstCount++;
     frameCache.listeners.forEach((fn) => fn(i));
     next();
   };
@@ -267,8 +273,8 @@ function StageLoader() {
       }, wait);
     };
     const onFrame = () => {
-      setProgress(Math.min(1, frameCache.count / framesNeeded()));
-      if (frameCache.count >= framesNeeded()) finish();
+      setProgress(Math.min(1, frameCache.firstCount / framesNeeded()));
+      if (framesReady()) finish();
     };
     frameCache.listeners.add(onFrame);
     loadFrames();
