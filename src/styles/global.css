@@ -443,7 +443,7 @@ li {
   .reveal .rounded,
   .reveal .arch,
   .reveal .circle { opacity: 1; transform: none; transition: none; }
-  .page, .route-line, .hero-media img, .hero-anim, .scroll-cue span { animation: none !important; }
+  .page, .route-line, .hero-media video, .hero-anim, .scroll-cue span { animation: none !important; }
   .route-line { display: none; }
   html { scroll-behavior: auto; }
 }
@@ -928,13 +928,15 @@ li {
   position: absolute;
   inset: 0;
 }
-.hero-media img {
+.hero-media video {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  /* anchor to the bottom so the armchair, candle and table stay in view;
-     wide screens crop the wall and painting instead */
+  /* anchor to the bottom so the lamp base and sofa stay in view;
+     wide screens crop the wall and picture frame instead */
   object-position: 50% 100%;
+  pointer-events: none;
   transform-origin: 50% 100%;
   animation: heroZoom 14s var(--ease) both;
 }
@@ -1011,7 +1013,7 @@ li {
 }
 @media (max-width: 700px) {
   .hero-veil { background: linear-gradient(180deg, hsla(22, 32%, 13%, 0.62), hsla(22, 32%, 13%, 0.45)); }
-  .hero-media img { object-position: 30% 100%; }
+  .hero-media video { object-position: 45% 100%; }
   .hero { min-height: min(calc(92svh - var(--header-h)), 760px); }
   .scroll-cue { display: none; }
 }

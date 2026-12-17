@@ -164,14 +164,86 @@ function LogoBanner() {
   );
 }
 
+/* Hero background video scrubbed by scroll: frame = how far the hero has
+   scrolled out of view (top of page = first frame, hero fully gone = last).
+   hero-scroll.mp4 is an all-keyframe re-encode of gemini_generated_video.mp4
+   so seeking to any frame is instant; the raw export has one keyframe. */
+function HeroVideo() {
+  const ref = useRef(null);
+
+  useEffect(() => {
+    const video = ref.current;
+    const hero = video?.closest('.hero');
+    if (!video || !hero) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    let target = 0;
+    let current = 0;
+    let frame = 0;
+
+    const readTarget = () => {
+      const { top, height } = hero.getBoundingClientRect();
+      const p = Math.min(1, Math.max(0, -top / height));
+      target = p * (video.duration || 0);
+    };
+
+    // ease toward the scroll position so wheel steps don't look choppy
+    const tick = () => {
+      frame = 0;
+      if (!video.duration) return;
+      current += (target - current) * 0.2;
+      if (Math.abs(target - current) < 0.01) current = target;
+      if (!video.seeking && Math.abs(video.currentTime - current) > 1 / 48) {
+        video.currentTime = Math.min(current, video.duration - 0.05);
+      }
+      if (current !== target) frame = requestAnimationFrame(tick);
+    };
+
+    const onScroll = () => {
+      readTarget();
+      if (!frame) frame = requestAnimationFrame(tick);
+    };
+
+    const onReady = () => {
+      // iOS Safari won't render seeks until the video has been played once
+      video.play().then(() => video.pause()).catch(() => {});
+      onScroll();
+    };
+
+    if (video.readyState >= 1) onReady();
+    else video.addEventListener('loadedmetadata', onReady, { once: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      cancelAnimationFrame(frame);
+      video.removeEventListener('loadedmetadata', onReady);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, []);
+
+  return (
+    <div className="hero-media" aria-hidden="true">
+      <video
+        ref={ref}
+        src="/hero-scroll.mp4"
+        poster="/hero-poster.jpg"
+        muted
+        playsInline
+        preload="auto"
+        disablePictureInPicture
+        tabIndex={-1}
+      />
+    </div>
+  );
+}
+
 export default function Home() {
   return (
     <>
       {/* Hero */}
       <section className="hero">
-        <div className="hero-media" aria-hidden="true">
-          <img src="/sky_back.png" alt="" />
-        </div>
+        <HeroVideo />
         <div className="hero-veil" aria-hidden="true" />
         <div className="hero-inner container">
           <div className="hero-copy">
