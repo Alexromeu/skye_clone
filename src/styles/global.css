@@ -933,8 +933,11 @@ li {
 .hero-stage-pin {
   position: sticky;
   top: 0;
+  /* lvh = the viewport with the mobile browser's address bar hidden. With
+     svh, scrolling down (which hides the bar) left a strip of the stage's
+     brown background showing at the bottom of the screen. */
   height: 100vh;
-  height: 100svh;
+  height: 100lvh;
   overflow: hidden;
   overflow: clip;
 }
@@ -958,6 +961,54 @@ li {
   transform-origin: 50% 100%;
   animation: heroZoom 14s var(--ease) both;
 }
+/* Loading screen while the hero frames download (first visit only) */
+.stage-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.75rem;
+  background: hsl(25, 28%, 16%);
+  transition: opacity 0.6s var(--ease), visibility 0.6s;
+}
+.stage-loader.is-leaving {
+  opacity: 0;
+  visibility: hidden;
+}
+.stage-loader-logo {
+  width: min(220px, 55vw);
+  height: auto;
+  animation: loaderPulse 1.8s ease-in-out infinite;
+}
+.stage-loader-bar {
+  width: min(180px, 45vw);
+  height: 2px;
+  background: hsla(39, 30%, 93%, 0.18);
+  overflow: hidden;
+  border-radius: 2px;
+}
+.stage-loader-bar span {
+  display: block;
+  height: 100%;
+  background: var(--gold-light);
+  transform-origin: 0 50%;
+  transition: transform 0.25s ease-out;
+}
+@keyframes loaderPulse {
+  0%, 100% { opacity: 0.75; }
+  50% { opacity: 1; }
+}
+html.is-preloading { overflow: hidden; }
+/* hold the hero's entrance animations until the loading screen fades */
+html.is-preloading .hero-anim,
+html.is-preloading .hero-stage-pin canvas { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .stage-loader-logo { animation: none; }
+}
+
 @keyframes heroZoom {
   from { transform: scale(1.12); }
   to { transform: scale(1); }

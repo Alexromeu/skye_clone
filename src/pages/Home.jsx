@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { Accordion, Button, Eyebrow, Reveal, Section, useInView, useScrollProgress } from '../components/ui.jsx';
 import { CONSULT_URL, img } from '../site.js';
@@ -181,6 +182,120 @@ const FRAME_COUNT = 240;
 const frameSrc = (i) => `/hero-frames/${String(i + 1).padStart(3, '0')}.webp`;
 // Higher = follows the scroll more tightly; lower = more glide.
 const EASE_PER_SECOND = 7;
+// Parallel frame downloads.
+const CONCURRENCY = 12;
+// The loading screen waits for every frame, but never longer than this.
+const LOADER_MAX_MS = 6000;
+// ...and once shown, stays at least this long so it doesn't just flash.
+const LOADER_MIN_MS = 450;
+
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* Frame cache, kept at module level so the frames download once per visit:
+   coming back to Home redraws from memory and skips the loading screen. */
+const frameCache = {
+  images: new Array(FRAME_COUNT),
+  loaded: new Array(FRAME_COUNT).fill(false),
+  count: 0,
+  started: false,
+  listeners: new Set(),
+};
+const framesNeeded = () => (prefersReducedMotion() ? 1 : FRAME_COUNT);
+const framesReady = () =>
+  prefersReducedMotion() ? frameCache.loaded[0] : frameCache.count === FRAME_COUNT;
+
+function loadFrames() {
+  if (frameCache.started) return;
+  frameCache.started = true;
+  // Coarse-to-fine (every 16th frame, then 8th, 4th...) so any scroll
+  // position has a nearby frame early. Reduced motion only needs frame 0.
+  const queue = [];
+  const seen = new Set();
+  for (let step = 16; step >= 1; step /= 2) {
+    for (let i = 0; i < FRAME_COUNT; i += step) {
+      if (!seen.has(i)) { seen.add(i); queue.push(i); }
+    }
+  }
+  if (prefersReducedMotion()) queue.length = 1;
+  const done = (i, img) => {
+    if (img) {
+      frameCache.images[i] = img;
+      frameCache.loaded[i] = true;
+    }
+    frameCache.count++;
+    frameCache.listeners.forEach((fn) => fn(i));
+    next();
+  };
+  const next = () => {
+    const i = queue.shift();
+    if (i === undefined) return;
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = frameSrc(i);
+    // decode() before use, so the first drawImage of a frame doesn't stall
+    // the scroll animation while the browser decodes the WebP
+    img.decode().then(() => done(i, img), () => done(i, null));
+  };
+  for (let k = 0; k < CONCURRENCY; k++) next();
+}
+
+/* Full-screen loading screen shown on the first visit while the frames
+   download. Hero animations are paused under it (html.is-preloading) so
+   they play when it fades out. */
+function StageLoader() {
+  const [visible, setVisible] = useState(() => !framesReady());
+  const [leaving, setLeaving] = useState(false);
+  const [progress, setProgress] = useState(0);
+
+  useEffect(() => {
+    if (!visible) return;
+    const root = document.documentElement;
+    root.classList.add('is-preloading');
+    const shownAt = performance.now();
+    let finished = false;
+    let fadeTimer = 0;
+    let removeTimer = 0;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      const wait = Math.max(0, LOADER_MIN_MS - (performance.now() - shownAt));
+      fadeTimer = setTimeout(() => {
+        setLeaving(true);
+        root.classList.remove('is-preloading');
+        removeTimer = setTimeout(() => setVisible(false), 600);
+      }, wait);
+    };
+    const onFrame = () => {
+      setProgress(Math.min(1, frameCache.count / framesNeeded()));
+      if (frameCache.count >= framesNeeded()) finish();
+    };
+    frameCache.listeners.add(onFrame);
+    loadFrames();
+    onFrame();
+    const maxTimer = setTimeout(finish, LOADER_MAX_MS);
+    return () => {
+      frameCache.listeners.delete(onFrame);
+      clearTimeout(maxTimer);
+      clearTimeout(fadeTimer);
+      clearTimeout(removeTimer);
+      root.classList.remove('is-preloading');
+    };
+  }, [visible]);
+
+  if (!visible) return null;
+  // portal to <body>: .page animates `transform`, which would make this
+  // position: fixed overlay relative to the page instead of the viewport
+  return createPortal(
+    <div className={`stage-loader ${leaving ? 'is-leaving' : ''}`} role="status" aria-label="Loading">
+      <img className="stage-loader-logo" src={img('22b5b458-Asset-61.png')} alt="Planted Abroad" />
+      <div className="stage-loader-bar" aria-hidden="true">
+        <span style={{ transform: `scaleX(${progress})` }} />
+      </div>
+    </div>,
+    document.body,
+  );
+}
 
 function StageVideo() {
   const ref = useRef(null);
@@ -190,17 +305,15 @@ function StageVideo() {
     const stage = canvas?.closest('.hero-stage');
     if (!canvas || !stage) return;
     const ctx = canvas.getContext('2d');
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduce = prefersReducedMotion();
     const narrow = window.matchMedia('(max-width: 700px)');
+    const { images: frames, loaded } = frameCache;
 
-    const frames = new Array(FRAME_COUNT);
-    const loaded = new Array(FRAME_COUNT).fill(false);
     let target = 0; // frame index (fractional) the scroll asks for
     let current = 0; // frame index currently drawn
     let drawn = -1;
     let raf = 0;
     let last = 0;
-    let cancelled = false;
 
     const nearestLoaded = (i) => {
       for (let d = 0; d < FRAME_COUNT; d++) {
@@ -264,34 +377,12 @@ function StageVideo() {
       draw(true);
     };
 
-    // Load coarse-to-fine (every 16th frame, then 8th, 4th...) so any scroll
-    // position has a nearby frame early; a few requests at a time.
-    const order = [];
-    const seen = new Set();
-    for (let step = 16; step >= 1; step /= 2) {
-      for (let i = 0; i < FRAME_COUNT; i += step) {
-        if (!seen.has(i)) { seen.add(i); order.push(i); }
-      }
-    }
-    if (!seen.has(FRAME_COUNT - 1)) order.push(FRAME_COUNT - 1);
-    const queue = reduce ? [0] : order;
-    const loadNext = () => {
-      if (cancelled) return;
-      const i = queue.shift();
-      if (i === undefined) return;
-      const img = new Image();
-      img.decoding = 'async';
-      img.onload = () => {
-        if (cancelled) return;
-        frames[i] = img;
-        loaded[i] = true;
-        if (Math.abs(i - current) < 2 || drawn < 0) draw(true);
-        loadNext();
-      };
-      img.onerror = loadNext;
-      img.src = frameSrc(i);
+    // redraw when a frame at (or next to) the current position arrives
+    const onFrame = (i) => {
+      if (Math.abs(i - current) < 2 || drawn < 0) draw(true);
     };
-    for (let k = 0; k < 6; k++) loadNext();
+    frameCache.listeners.add(onFrame);
+    loadFrames();
 
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
@@ -300,7 +391,7 @@ function StageVideo() {
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll);
     return () => {
-      cancelled = true;
+      frameCache.listeners.delete(onFrame);
       cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener('scroll', onScroll);
@@ -309,11 +400,14 @@ function StageVideo() {
   }, []);
 
   return (
-    <div className="hero-stage-media" aria-hidden="true">
-      <div className="hero-stage-pin">
-        <canvas ref={ref} />
+    <>
+      <StageLoader />
+      <div className="hero-stage-media" aria-hidden="true">
+        <div className="hero-stage-pin">
+          <canvas ref={ref} />
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 
